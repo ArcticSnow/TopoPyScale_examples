@@ -164,3 +164,6 @@ dmypy.json
 
 # Pyre type checker
 .pyre/
+
+# patch series to apply with git am, not to commit
+tps-examples-patches-*/
