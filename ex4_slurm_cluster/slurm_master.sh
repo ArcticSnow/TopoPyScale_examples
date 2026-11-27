@@ -1,24 +1,21 @@
 #!/bin/bash
+# Master job: ERA5 store, DEM parameters, clusters and horizons (run_master.py). Adapt the #SBATCH lines, the
+# environment and the e-mail to your cluster, then: sbatch slurm_master.sh
 
-
-
-#SBATCH -J b1 # A single job name for the array
-#SBATCH -p node # Partition (required)
-#SBATCH -A node
-#SBATCH -q normal # QOS (required)
-#SBATCH -n 4 # one cores
-#SBATCH -t 8:00:00 # Running time of 2 days
-#SBATCH --mem 8000 # Memory request of 4 GB
-#SBATCH -o LOG_naryn-%j-%a.out # Standard output - write the console output to the output folder %A= Job ID, %a = task or Step ID
-#SBATCH -e LOG_naryn-%j-%a.err # Standard error -write errors to the errors folder and
-#SBATCH --array=1 # this is number of ensembles (100)
-#SBATCH --mail-user=joelfiddes@gmail.com
-#SBATCH --mail-type=ALL  # Send me some mails when jobs end or fail.
+#SBATCH -J tps_master            # job name
+#SBATCH -p node                  # partition (required)
+#SBATCH -A node                  # account
+#SBATCH -q normal                # QOS (required)
+#SBATCH -n 4                     # cores: project.parallelization.setting.multicore.CPU_cores of config.yml
+#SBATCH -t 8:00:00               # running time
+#SBATCH --mem 8000               # memory [MB]
+#SBATCH -o LOG_master-%j.out     # standard output (%j: job ID)
+#SBATCH -e LOG_master-%j.err     # standard error
+#SBATCH --mail-user=you@example.org
+#SBATCH --mail-type=ALL          # e-mails when the job starts, ends or fails
 pwd; hostname; date
 
-
-source /home/caduff/.bashrc
+source ~/.bashrc
 conda activate downscaling
 
-python run_master.py  
-
+python run_master.py

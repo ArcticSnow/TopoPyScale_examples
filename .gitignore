@@ -18,6 +18,18 @@ ex3_switzerland_davos/inputs/climate/tmp/
 ex3_switzerland_davos/landform.tif
 ex3_switzerland_davos/output_raster.tif
 ex3_switzerland_davos/outputs/
+ex3_switzerland_davos/FSM
+
+# written by TopoPyScale in every example: ERA5 store and downloads, outputs, FSM runs
+*/inputs/climate/ERA5.zarr/
+*/inputs/climate/raw/
+*/inputs/climate/tmp/
+*/outputs/
+*/fsm_sims/
+*/dump.txt
+ex4_slurm_cluster/sim_*/
+ex4_slurm_cluster/listpoints.csv
+ex4_slurm_cluster/LOG_*
 
 
 

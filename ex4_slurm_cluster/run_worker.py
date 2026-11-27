@@ -1,112 +1,76 @@
-import os
-import sys
-import numpy as np
-startYearIndex= sys.argv[1]
+"""
+Worker job (slurm_worker.sh, one SLURM array task per hydrological year): downscale one year from September to August,
+in its own folder sim_<year>/, simulate the snow cover with FSM and write daily maps of snow depth.
 
+    python run_worker.py <task index, 1 for the first hydrological year of the project>
+
+Needs the outputs of run_master.py (clusters, horizons, ERA5 store) and the FSM executable (./FSM, compiled from
+https://github.com/RichardEssery/FSM). Each year writes its own store, sim_<year>/outputs/downscaled/down.zarr, so
+that the tasks run in parallel without writing to the same files.
+"""
+import os
+import shutil
+import sys
+from datetime import datetime
+from pathlib import Path
 
 import pandas as pd
+import yaml
+
 from TopoPyScale import topoclass as tc
-from TopoPyScale import topo_export as te
-from TopoPyScale import topo_sim as sim
-from datetime import datetime
-import os
-import numpy as np
-from matplotlib import pyplot as plt
+from TopoPyScale import sim_fsm as sim
 
+start_time = datetime.now()
+task = int(sys.argv[1])
+master = Path.cwd().resolve()
+config = yaml.safe_load(open(master / 'config.yml'))
 
-startTime = datetime.now()
-config_file = './config.yml'
-mp = tc.Topoclass(config_file)
+# hydrological years (ending in August) of the project period, cut to the period
+start, end = pd.Timestamp(config['project']['start']), pd.Timestamp(config['project']['end'])
+first = start.year + (start.month >= 9)
+last = end.year + (end.month >= 9)
+year = first + task - 1
+if year > last:
+    sys.exit(f'Task {task}: the project has {last - first + 1} hydrological years ({first} to {last})')
+year_start = max(start, pd.Timestamp(f'{year - 1}-09-01'))
+year_end = min(end, pd.Timestamp(f'{year}-08-31'))
+print(f'---> Task {task}: hydrological year {year}, {year_start:%Y-%m-%d} to {year_end:%Y-%m-%d}')
 
-myyears = np.arange(mp.config.project.start.year, mp.config.project.end.year + 1)
-startYear = myyears[int(startYearIndex)-1]
-print(startYear)
+# folder of the year with the outputs of the master job
+wdir = master / f'sim_{year}'
+shutil.rmtree(wdir, ignore_errors=True)
+(wdir / 'outputs').mkdir(parents=True)
+outputs = master / (config['outputs'].get('directory') or 'outputs')
+for name in [config['outputs']['file']['df_centroids'], config['outputs']['file']['ds_param'],
+             config['outputs']['file']['da_horizon'], 'landform.tif']:
+    shutil.copy(outputs / name, wdir / 'outputs' / name)
+shutil.copy(master / 'FSM', wdir / 'FSM')
 
-mp.extract_topo_param()
-wdir = mp.config.project.directory
-nclust = mp.config.sampling.toposub.n_clusters
-epsg = mp.config.dem.epsg
-dem_res = mp.config.dem.dem_res
-newdir = wdir+"/sim_"+ str(startYear) +"/"
+# configuration of the year: its period, the shared ERA5 store and DEM, outputs in sim_<year>/outputs
+climate_path = Path(config['climate']['era5']['path'])
+config['climate']['era5']['path'] = str(climate_path if climate_path.is_absolute() else master / climate_path)
+config['dem']['path'] = str(master / (config['dem'].get('path') or 'inputs/dem'))
+config['project'].update(directory=str(wdir), start=f'{year_start:%Y-%m-%d}', end=f'{year_end:%Y-%m-%d}')
+config['outputs']['directory'] = 'outputs'
+config['outputs']['file']['clean_outputs'] = False
+with open(wdir / 'config.yml', 'w') as f:
+    yaml.safe_dump(config, f, sort_keys=False)
 
-# copy files
-import shutil
-source_dir = wdir+"/outputs"
-destination_dir = newdir+"/outputs"
-if os.path.exists(newdir):
-        shutil.rmtree(newdir)
-
-
-
-shutil.copytree(source_dir, destination_dir)
-
-src = wdir+"/FSM"
-dst = newdir+"/FSM"
-shutil.copyfile(src, dst)
-shutil.copymode(src, dst)
-
-# update path and parameters
-mp.config.project.directory =newdir
-mp.config.outputs.downscaled = newdir+ '/outputs/downscaled'
-mp.config.outputs.path = newdir+ '/outputs'
-mp.config.outputs.tmp_path = mp.config.outputs.path + '/tmp'
-
-mp.config.project.start = mp.config.project.start.replace(year=startYear-1)
-mp.config.project.start = mp.config.project.start.replace(month=9)
-mp.config.project.start = mp.config.project.start.replace(day=1)
-mp.config.project.end = mp.config.project.end.replace(year=startYear)
-mp.config.project.end = mp.config.project.end.replace(month=8)
-mp.config.project.end = mp.config.project.end.replace(day=31)
-
-if os.path.exists("outputs/ds_solar.nc"):
-        os.remove("outputs/ds_solar.nc")
-mp.compute_horizon()
-mp.compute_solar_geometry()
+mp = tc.Topoclass(str(wdir / 'config.yml'))
+mp.load_project()                # clusters, DEM parameters and horizons of the master job
 mp.downscale_climate()
+mp.to_fsm()                      # sim_<year>/outputs/FSM_pt_*.txt
 
-mp.to_fsm()
+# FSM: one run per cluster, CPU_cores at a time, daily outputs in sim_<year>/fsm_sims/
+os.chdir(wdir)
+sim.fsm_sim_parallel(fsm_input='outputs/FSM_pt_*.txt', fsm_nconfig=31, fsm_nave=24, fsm_exec='./FSM',
+                     n_core=mp.config.project.parallelization.setting.multicore.CPU_cores)
 
-os.chdir(newdir)
-# Simulate FSM
-for i in range(mp.config.sampling.toposub.n_clusters):
-    nsim = "{:0>2}".format(i)
-    sim.fsm_nlst(31, newdir+"/outputs/FSM_pt_"+ nsim +".txt", 24)
-    sim.fsm_sim(newdir+"/fsm_sims/nlst_FSM_pt_"+ nsim +".txt", "./FSM")
+# daily maps of snow depth on the grid of the DEM, written to sim_<year>/outputs/<YYYYMM>_snow_depth.nc
+df = sim.agg_by_var_fsm(var='snd', fsm_path='./fsm_sims')
+grid_stack, lats, lons = sim.topo_map_sim(df, n_decimals=3, dtype='float32')
+res = float(abs(mp.toposub.ds_param.x.diff('x')[0]))
+sim.write_ncdf(str(wdir), grid_stack, 'snd', 'm', str(mp.config.dem.epsg), res, df.index.array, lats, lons,
+               'float32', True, 'snow_depth')
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-res= 500
-
-# Simulate FSM
-for i in range(nclust):
-    nsim = "{:0>2}".format(i)
-    sim.fsm_nlst(31, "./outputs/FSM_pt_"+ nsim +".txt", 24)
-
-    # delete all empty forcing files
-    #os.system("find . -name 'FSM*.tx' -empty -delete")
-
-    sim.fsm_sim(newdir + "/fsm_sims/nlst_FSM_pt_"+ nsim +".txt", "./FSM")
-
-# delete all empty sim files - why does this happen!
-# os.system("find . -name 'sim_FSM*.txt' -empty -delete")
-    
-# agg data
-df = sim.agg_by_var_fsm(var="snd")
-
-grid_stack, lats, lons = sim.topo_map_sim( df, 1, "float32", res)
-sim.write_ncdf(newdir, grid_stack, "swe", "mm","32642",500,  df.index.array, lats, lons, "float32",True,  "snow_water_equivalent")
-
-
+print(f'---> Hydrological year {year} done in {datetime.now() - start_time}')

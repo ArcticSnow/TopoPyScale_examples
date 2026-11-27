@@ -1,68 +1,77 @@
+# Finse (Norway): the weather station of Finsevatne, Oct-Dec 2018 (stations of inputs/obs inside the DEM).
+# All keys, their defaults and options: TopoPyScale/config_reference.yml (documentation: Project Configuration)
 project:
-    name: Finse
-    description: Downscaling for Finse, Benchmarking TopoPyScale
-    authors:
-        - Filhol S.
-        - Aalstad K.
-        - Fiddes J.
-    date: Nov 2021
-    directory: 
-    start: 2018-10-01
-    end: 2018-12-31
-    split:
-        IO: False
-        time: 1  # run indivudal batch in time
-        space: None  # to be implemented
-    extent: 
-    CPU_cores: 4
-    climate: era5
-    
+  name: Finse
+  description: Downscaling for Finse, Benchmarking TopoPyScale
+  authors:
+    - Filhol S.
+    - Aalstad K.
+    - Fiddes J.
+  date: Nov 2021
+  directory:                              # default: current working directory
+  verbose: True                           # progress messages: True, False (warnings and errors only) or a level such as debug
+  log_file: True                          # also write them to outputs/logs/
+
+  # the ERA5 files of Oct-Dec 2018 are in inputs/climate/. For another period, get_era5() fetches what is missing
+  start: 2018-10-01
+  end: 2018-12-31
+  extent:                                 # [latN, latS, lonW, lonE] of the ERA5 box. Default: extent of the DEM
+  climate: era5
+
+  parallelization:
+    setting:
+      multicore:
+        CPU_cores: 4                      # sky view factor, horizons, clustering, downscaling and exports
+
 climate:
-    era5:
-        path: inputs/climate/
-        product: reanalysis
-        timestep: 1H
-        plevels: [700,750,775,800,825,850,875,900,925,950,975,1000]
-        download_threads: 12
-        realtime: False
-        data_repository: cds
-        cds_output_format: netcdf
-        cds_download_format: unarchived
-        rm_daily: False
-    precip_lapse_rate: True
+  precip_lapse_rate: True                 # MicroMet monthly precipitation factors with elevation
+  era5:
+    path: inputs/climate/
+    product: reanalysis
+    timestep: 1h                          # 1h, 3h or 6h
+    plevels: [700,750,775,800,825,850,875,900,925,950,975,1000]
+    download_threads: 8                   # parallel CDS requests (one month each, at most 10)
+    data_repository: cds                  # cds or gdex (NCAR)
+    zarr_store: ERA5.zarr                 # store of ERA5 in the climate folder, filled by get_era5()
 
 dem:
-    file: ASTER_Finse.tif
-    epsg: 32632
-    horizon_increments: 10
+  file: ASTER_Finse.tif
+  epsg: 32632
+  horizon_increments: 10
 
 sampling:
-    method: points
-    points:
-        csv_file: station_list.csv
-
-    toposub:
-        clustering_method: minibatchkmean
-        n_clusters: 10
-        random_seed: 2
-        clustering_features: {'x':1, 'y':1, 'elevation':4, 'slope':1, 'aspect_cos':1, 'aspect_sin':1, 'svf':1}
+  method: points
+  points:
+    # in inputs/dem/, columns x, y in the DEM projection (EPSG:32632). The points must lie on the DEM: of the six
+    # stations of station_list.csv (observations in inputs/obs/), only Finsevatne is on ASTER_Finse.tif
+    csv_file: station_list_dem.csv
+    name_column: stn_number               # point_name of each station, e.g. SN25830 for Finsevatne
 
 toposcale:
-    interpolation_method: idw
-    pt_sampling_method: nearest
-    LW_terrain_contribution: True
+  interpolation_method: idw               # idw or linear
+  LW_terrain_contribution: True           # longwave emitted by the surrounding terrain
+  LW_terrain_temperature: air             # air, fixed (273.15 K) or a value in K
+  diffuse_model: isotropic                # isotropic or hay_davies
+  SW_terrain_albedo: 0                    # albedo of the terrain reflecting shortwave to the point. 0: off
+  direct_diffuse: empirical               # empirical, or era5 (direct radiation fdir fetched with ERA5)
+  wind_downscaling:
+    surface_blend: 0                      # weight of the ERA5 10 m wind: 0, a value in [0, 1], or surface_effect
+    terrain: none                         # none or liston_elder (MicroMet slope and curvature factors)
+  surface_effect:
+    method: none                          # none, redcapp or dreamit (inversions, cold-air pools)
+  physics_checks: True                    # report physics-consistency checks after downscaling
 
 outputs:
-    directory:
-    variables: all  # list or combination name
-    file:
-        clean_outputs: True
-        clean_FSM: True
-        df_centroids: df_centroids.pck
-        ds_param: ds_param.nc
-        ds_solar: ds_solar.nc
-        da_horizon: da_horizon.nc
-        landform: landform.tif
-        downscaled_pt: down_pt_*.nc
+  directory: outputs
+  variables: all                          # or a list, e.g. ['t', 'tp', 'SW']
+  file:
+    clean_outputs: True                   # remove outputs/ when Topoclass is created
+    clean_FSM: True                       # remove fsm_sims/ when Topoclass is created
+    df_centroids: df_centroids.pck
+    ds_param: ds_param.nc
+    ds_solar: ds_solar.nc
+    da_horizon: da_horizon.nc
+    zarr_store: down.zarr                 # downscaled points, in outputs/downscaled/
+
 clean_up:
-    delete_tmp_dirs: True
+  rm_tmp_dirs: True
