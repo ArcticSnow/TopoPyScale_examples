@@ -1,6 +1,7 @@
 # Syr Darya basin (Central Asia): 300 TopoSUB clusters of a 500 m DEM, September 1999 - August 2022, on a SLURM
 # cluster: run_master.py prepares the clusters, run_worker.py downscales and simulates one hydrological year each.
-# All keys, their defaults and options: TopoPyScale/config_reference.yml (documentation: Project Configuration)
+# Every key not given here takes its default. All keys, their defaults and options: TopoPyScale/config_reference.yml
+# (documentation: Project Configuration, and the config builder)
 project:
   name: ex4
   description: Downscaling for Syr Darya B1
@@ -9,63 +10,35 @@ project:
     - Filhol S.
     - Aalstad K.
   date: Feb 2023
-  directory:                              # default: current working directory
-  verbose: True
-  log_file: True                          # also write the messages to outputs/logs/
 
   # 23 hydrological years (September to August): one SLURM array task each (slurm_worker.sh)
   start: 1999-09-01
   end: 2022-08-31
   extent: [42.3058436852906965, 41.2235769463910984, 69.9501329079825069, 71.9811673400160998]   # [latN, latS, lonW, lonE]
-  climate: era5
-
-  parallelization:
-    setting:
-      multicore:
-        CPU_cores: 4                      # per job: as many as #SBATCH -n
+  cpu_cores: 4                            # per job: as many as #SBATCH -n
 
 climate:
   precip_lapse_rate: True
   era5:
     path: /path/to/your/climate/data/     # absolute: one ERA5 store (ERA5.zarr) shared by all the jobs
-    product: reanalysis
-    timestep: 1h
+    # fewer levels than the default (1000 to 550 hPa, the first level above the highest cell + 500 m), to download less
     plevels: [300,500,600,700,800,850,900,1000]
-    download_threads: 8                   # parallel CDS requests (one month each, at most 10)
     data_repository: cds                  # cds, or gdex on NCAR systems
-    zarr_store: ERA5.zarr
 
 dem:
-  file: dem.tif
+  file: dem.tif                           # in inputs/dem/
   epsg: 32642
-  horizon_increments: 10
 
 sampling:
-  method: toposub
   toposub:
-    clustering_method: minibatchkmean
     n_clusters: 300
-    random_seed: 2
-    clustering_features: {'x':1, 'y':1, 'elevation':1, 'slope':1, 'aspect_cos':1, 'aspect_sin':1, 'svf':1}
+    random_seed: 2                        # the same clusters at each run
 
 toposcale:
-  interpolation_method: idw
   LW_terrain_contribution: True
   physics_checks: True                    # report physics-consistency checks after downscaling
-  point_block: 100                        # points downscaled together
-  time_block: 8760                        # time steps downscaled together
+  point_block: 100                        # points downscaled together (default): less for less memory per job
+  time_block: 8760                        # time steps downscaled together (default one year)
 
 outputs:
-  directory: outputs
-  variables: all
-  file:
-    clean_outputs: False
-    clean_FSM: True
-    df_centroids: df_centroids.pck
-    ds_param: ds_param.nc
-    ds_solar: ds_solar.nc
-    da_horizon: da_horizon.nc
-    zarr_store: down.zarr
-
-clean_up:
-  rm_tmp_dirs: False                      # the ERA5 folder is shared by the jobs
+  exports: [fsm]                          # written by each worker for its year: sim_<year>/outputs/FSM_pt_*.txt

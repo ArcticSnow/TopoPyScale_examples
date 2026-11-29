@@ -12,4 +12,5 @@ dependencies:
   - jupyterlab              # notebooks of ex1_norway_finse
   - seaborn                 # compare_downscaling_to_observation.ipynb
   - pip:
-      - TopoPyScale>=1.1    # before 1.1 is on PyPI: git+https://github.com/ArcticSnow/TopoPyScale
+      # TopoPyScale 1.2 or later, from GitHub until it is on PyPI (then: TopoPyScale>=1.2)
+      - TopoPyScale @ git+https://github.com/ArcticSnow/TopoPyScale@main

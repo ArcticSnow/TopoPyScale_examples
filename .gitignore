@@ -167,3 +167,7 @@ dmypy.json
 
 # patch series to apply with git am, not to commit
 tps-examples-patches-*/
+ex4_slurm_cluster/listpoints.csv
+ex4_slurm_cluster/LOG_*
+.ipynb_checkpoints/
+__pycache__/

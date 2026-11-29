@@ -1,78 +1,38 @@
-# Retezat mountains (Romania): 50 TopoSUB clusters of a 90 m DEM (Stereo 70 projection), Jan 2020 - Aug 2021.
-# All keys, their defaults and options: TopoPyScale/config_reference.yml (documentation: Project Configuration)
+# Retezat mountains (Romania): 50 TopoSUB clusters of a 90 m DEM (Stereo 70 projection), Jan 2020 - Aug 2021,
+# exported to CryoGrid (pipeline.py, or topopyscale run config.yml).
+# Every key not given here takes its default. All keys, their defaults and options: TopoPyScale/config_reference.yml
+# (documentation: Project Configuration, and the config builder)
 project:
   name: Retezat
   description: Downscaling for the Retezat mountains
   authors:
     - Filhol S.
   date: Nov 2021
-  directory:                              # default: current working directory
-  verbose: True                           # progress messages: True, False (warnings and errors only) or a level such as debug
-  log_file: True                          # also write them to outputs/logs/
 
   # get_era5() fetches ERA5 for the period from the Copernicus Climate Data Store (needs a ~/.cdsapirc)
   start: 2020-01-01
   end: 2021-08-31
-  extent:                                 # [latN, latS, lonW, lonE] of the ERA5 box. Default: extent of the DEM
-  climate: era5
-
-  parallelization:
-    setting:
-      multicore:
-        CPU_cores: 6                      # sky view factor, horizons, clustering, downscaling and exports
+  cpu_cores: 6                            # sky view factor, horizons, clustering, downscaling and exports
 
 climate:
   precip_lapse_rate: True                 # MicroMet monthly precipitation factors with elevation
-  era5:
-    path: inputs/climate/
-    product: reanalysis
-    timestep: 1h                          # 1h, 3h or 6h
-    plevels: [700,750,775,800,825,850,875,900,925,950,975,1000]
-    download_threads: 8                   # parallel CDS requests (one month each, at most 10)
-    data_repository: cds                  # cds or gdex (NCAR)
-    zarr_store: ERA5.zarr                 # store of ERA5 in the climate folder
 
 dem:
-  file: SRTM_90m_retezat.tif
+  file: SRTM_90m_retezat.tif              # in inputs/dem/. The pressure levels fetched follow its highest cell
   epsg: 3844                              # Stereo 70 (Romania)
-  horizon_increments: 10
 
 sampling:
   method: toposub                         # or points: the 162 points of inputs/dem/pt_list_retezat.csv
   points:
     csv_file: pt_list_retezat.csv         # in inputs/dem/, columns x, y in the DEM projection (EPSG:3844)
-    name_column:                          # names repeat in the NAME column: points numbered 000, 001...
+    name_column:                          # names repeat in the NAME column: points numbered 001 to 162
   toposub:
-    clustering_method: minibatchkmean
     n_clusters: 50
-    random_seed: 2
-    clustering_features: {'x':1, 'y':1, 'elevation':1, 'slope':1, 'aspect_cos':1, 'aspect_sin':1, 'svf':1}
+    random_seed: 2                        # the same clusters at each run
 
 toposcale:
-  interpolation_method: idw               # idw or linear
   LW_terrain_contribution: True           # longwave emitted by the surrounding terrain
-  LW_terrain_temperature: air             # air, fixed (273.15 K) or a value in K
-  diffuse_model: isotropic                # isotropic or hay_davies
-  SW_terrain_albedo: 0                    # albedo of the terrain reflecting shortwave to the point. 0: off
-  direct_diffuse: empirical               # empirical, or era5 (direct radiation fdir fetched with ERA5)
-  wind_downscaling:
-    surface_blend: 0                      # weight of the ERA5 10 m wind: 0, a value in [0, 1], or surface_effect
-    terrain: none                         # none or liston_elder (MicroMet slope and curvature factors)
-  surface_effect:
-    method: none                          # none, redcapp or dreamit (inversions, cold-air pools)
   physics_checks: True                    # report physics-consistency checks after downscaling
 
 outputs:
-  directory: outputs
-  variables: all                          # or a list, e.g. ['t', 'tp', 'SW']
-  file:
-    clean_outputs: False                  # remove outputs/ when Topoclass is created
-    clean_FSM: True                       # remove fsm_sims/ when Topoclass is created
-    df_centroids: df_centroids.pck
-    ds_param: ds_param.nc
-    ds_solar: ds_solar.nc
-    da_horizon: da_horizon.nc
-    zarr_store: down.zarr                 # downscaled points, in outputs/downscaled/
-
-clean_up:
-  rm_tmp_dirs: True
+  exports: [cryogrid]                     # written by mp.run() after the downscaling: outputs/Cryogrid_pt_*.nc

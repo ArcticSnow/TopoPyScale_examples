@@ -4,22 +4,22 @@ Retezat example: downscale ERA5 to 50 TopoSUB clusters of the Retezat mountains 
 
     python pipeline.py
 
+or, from a terminal: topopyscale run config.yml
+
 get_era5() fetches ERA5 from the Copernicus Climate Data Store into inputs/climate/ERA5.zarr (needs a ~/.cdsapirc,
-see the TopoPyScale documentation). Run again, it fetches only what is missing.
+see the TopoPyScale documentation). Stopped, a run resumes where it stopped: ERA5 fetches only what is missing, and
+the downscaling computes only the time steps not yet in the store.
 """
 from TopoPyScale import topoclass as tc
 
-# create a topopyscale python object (keys TopoPyScale does not read are reported)
+# create a topopyscale python object: every value of config.yml is checked before any download
 mp = tc.Topoclass('./config.yml')
-mp.get_era5()
 
-# Downscaling preparation routines: DEM parameters, clusters, horizons of the cluster centroids
-mp.compute_dem_param()
-mp.extract_topo_param()
-mp.compute_horizon()
+# ERA5, DEM parameters, clusters, horizons of the cluster centroids, downscaling to the zarr store
+# outputs/downscaled/down.zarr (by blocks of points and time steps) with its checks, and the CryoGrid export of
+# outputs.exports, one file per cluster
+print(mp.run())
 
-# Downscaling to the zarr store outputs/downscaled/down.zarr (by blocks of points and time steps), then checks
-mp.downscale_climate()
-
-# Export in CryoGrid format, one file per cluster
-mp.to_cryogrid()
+# ------ Option: look at the clusters before downscaling
+#   mp.run(until='sampling')
+#   mp.toposub.plot_clusters_map()
